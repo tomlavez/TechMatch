@@ -1,118 +1,84 @@
-import asyncio
-from concurrent.futures import ThreadPoolExecutor
-from typing import List, Optional, Union
+from fastapi import HTTPException
+from app.utils.utils import validate_form_inputs, validate_file_list, get_score
+from app.services.database_service import log_request_async
+from app.services.llm_service import validate_query
+from .processing_service import process_resumes_concurrently
+from app.config.constants import MAX_RETRIES
+import logging
+import time
 
-from fastapi import UploadFile
+logger = logging.getLogger(__name__)
 
-from . import ocr_service
-from . import llm_service
-from ..config.constants import MAX_RETRIES, MAX_CONCURRENT_PROCESSES
 
-async def _validate_file_content(file: UploadFile) -> dict:
-    """Valida o conteúdo do arquivo de forma assíncrona."""
-    filename = file.filename
-    
-    try:
-        file.file.seek(0)
-        file_bytes = await file.read()
-        
-        if not file_bytes:
-            return {"filename": filename, "error": "Arquivo vazio."}
-        
-        return {"file_bytes": file_bytes, "filename": filename}
-    
-    except Exception as e:
-        return {"filename": filename, "error": f"Erro ao ler arquivo: {str(e)}"}
+class AnalyzeService:
+    def __init__(self, db_available: bool):
+        self.db_available = db_available
 
-async def _run_ocr(file_bytes: bytes, filename: str) -> Union[ocr_service.OcrResponse, ocr_service.OcrError]:
-    """Executa OCR usando thread pool."""
-    loop = asyncio.get_event_loop()
-    with ThreadPoolExecutor() as executor:
-        return await loop.run_in_executor(
-            executor, 
-            ocr_service.extract_text_from_file, 
-            file_bytes, 
-            filename
-        )
+    async def run_analysis(self, request_id, user_id, files, query=None):
+        start = time.time()
+        logger.info(f"🎯 Nova requisição: {request_id} | User: {user_id}")
 
-async def _run_llm_analysis(text: str, query: Optional[str]) -> Union[llm_service.AnalysisResponse, llm_service.AnalysisResponseNoQuery, llm_service.AnalysisError]:
-    """Executa análise LLM usando thread pool."""
-    loop = asyncio.get_event_loop()
-    with ThreadPoolExecutor() as executor:
-        return await loop.run_in_executor(
-            executor, 
-            llm_service.get_llm_analysis, 
-            text, 
-            query
-        )
+        # ✅ Validação
+        validate_form_inputs(request_id, user_id, query)
+        validate_file_list(files)
 
-async def _process_single_resume(file: UploadFile, query: Optional[str]) -> dict:
-    """Processa um único currículo com retry automático."""
-    filename = file.filename
-    
-    # Validações básicas
-    validation_result = await _validate_file_content(file)
-    if "error" in validation_result:
-        return validation_result
-    
-    file_bytes = validation_result["file_bytes"]
-    
-    # OCR com retry
-    for attempt in range(MAX_RETRIES):
-        try:
-            extracted_text = await _run_ocr(file_bytes, filename)
-        except Exception as e:
-            if attempt < MAX_RETRIES - 1:
-                await asyncio.sleep(0.5 * (attempt + 1))
-                continue
-            else:
-                return {"filename": filename, "error": f"Erro de OCR: {str(e)}"}
-        
-        if isinstance(extracted_text, ocr_service.OcrError):
-            return {"filename": filename, "error": f"Erro de OCR: {extracted_text.error}"}
+        if query and not validate_query(query):
+            raise HTTPException(
+                status_code=422,
+                detail="Query inválida. Forneça uma query relevante para análise de currículo.",
+            )
 
-        # Análise do LLM
-        try:
-            analysis = await _run_llm_analysis(extracted_text.text, query)
-        except Exception as e:
-            return {"filename": filename, "error": f"Erro na análise de IA: {str(e)}"}
-        
-        if isinstance(analysis, llm_service.AnalysisError):
-            return {"filename": filename, "error": f"Erro na análise de IA: {analysis.error}"}
-        
-        # Sucesso em ambas as operações
-        return {
-            "filename": filename,
-            "score": analysis.score,
-            "summary": analysis.summary
+        # ✅ Processamento
+        results = await process_resumes_concurrently(files, query)
+        success = [r for r in results if isinstance(r, dict) and "error" not in r]
+        failed = [r for r in results if isinstance(r, dict) and "error" in r]
+
+        if not success:
+            await self._log_failure(request_id, user_id, query, time.time() - start)
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "message": f"Nenhum currículo pôde ser processado após {MAX_RETRIES} tentativas.",
+                    "failed_files": [r["filename"] for r in failed],
+                    "request_id": request_id,
+                },
+            )
+
+        # ✅ Pós-processamento
+        if query:
+            # Limitar a 5 melhores respostas
+            success = sorted(success, key=get_score, reverse=True)[:5]
+
+        response = {
+            "request_id": request_id,
+            "results": success,
+            "failed_results": [r.get("filename") for r in failed],
         }
 
-    # Erro final
-    return {"filename": filename, "error": "Não foi possível processar o currículo após os retries."}
+        # ✅ Log final
+        await log_request_async(
+            {
+                "request_id": request_id,
+                "user_id": user_id,
+                "query": query,
+                "resultado": response["results"],
+                "processing_time": round(time.time() - start, 2),
+                "file_count": len(files),
+                "success_count": len(success),
+                "error_count": len(failed),
+            }
+        )
 
-async def process_resumes_concurrently(files: List[UploadFile], query: Optional[str]) -> List[dict]:
-    """Processa os currículos."""
-    
-    # Semáforo para lidar com concorrências
-    semaphore = asyncio.Semaphore(MAX_CONCURRENT_PROCESSES)
-    
-    async def process_with_semaphore(file: UploadFile) -> dict:
-        async with semaphore:
-            return await _process_single_resume(file, query)
-    
-    # Executa todos os processamentos de forma concorrente
-    tasks = [process_with_semaphore(file) for file in files]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-    
-    # Processa os resultados e trata exceções
-    processed_results = []
-    for i, result in enumerate(results):
-        if isinstance(result, Exception):
-            processed_results.append({
-                "filename": files[i].filename,
-                "error": f"Erro inesperado: {str(result)}"
-            })
-        else:
-            processed_results.append(result)
-    
-    return processed_results 
+        return response
+
+    async def _log_failure(self, request_id, user_id, query, duration):
+        await log_request_async(
+            {
+                "request_id": request_id,
+                "user_id": user_id,
+                "query": query,
+                "resultado": "falha_total",
+                "processing_time": duration,
+            }
+        )
+        logger.error(f"❌ Falha total no processamento - {request_id}")

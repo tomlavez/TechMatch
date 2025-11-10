@@ -1,24 +1,30 @@
 services:
   api:
-    build: .  
+    build: .
     ports:
-      - "8000:8000"  
+      - "8000:8000"
     volumes:
-      - .:/app  
+      - .:/app
     env_file:
-      - .env 
+      - .env
     environment:
+      # If MONGO_URI is not provided in a local .env, default to the compose service hostname
       - MONGO_URI=${MONGO_URI}
-      - GROQ_API_KEY=${GROQ_API_KEY}  
+      - GROQ_API_KEY=${GROQ_API_KEY}
     depends_on:
-      - mongo  
-  
+      - mongo
+
   mongo:
-    image: mongo:latest  
+    image: mongo:latest
     ports:
-      - "27017:27017"  
+      - "27017:27017"
     volumes:
-      - mongo-data:/data/db  
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongo", "--eval", "db.runCommand({ ping: 1 })"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
   mongo-data:

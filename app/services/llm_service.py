@@ -3,6 +3,7 @@ import time
 from groq import Groq
 from pydantic import BaseModel, Field
 import logging
+from ..models.models import AnalysisResponse, AnalysisResponseNoQuery, AnalysisError
 
 logger = logging.getLogger(__name__)
 
@@ -12,18 +13,10 @@ client = Groq(
 
 MAX_RETRIES = 3
 
-class AnalysisResponse(BaseModel):
-    score: float = Field(..., ge=0.0, le=10.0, description="Pontuação de 0.0 a 10.0")
-    summary: str = Field(..., min_length=10, max_length=2000, description="Resumo da análise")
 
-class AnalysisResponseNoQuery(BaseModel):
-    score: str = Field(..., description="Senioridade do candidato")
-    summary: str = Field(..., description="Resumo da análise")
-
-class AnalysisError(BaseModel):
-    error: str = Field(..., description="Mensagem de erro")
-
-def get_llm_analysis(resume_text: str, query: str = None) -> AnalysisResponse | AnalysisError:
+def get_llm_analysis(
+    resume_text: str, query: str = None
+) -> AnalysisResponse | AnalysisError:
     """
     Envia o texto de um currículo para o LLM da Groq para obter uma análise detalhada e uma pontuação.
     Se query for fornecida, analisa em relação à vaga. Caso contrário, faz um resumo geral.
@@ -35,9 +28,11 @@ def get_llm_analysis(resume_text: str, query: str = None) -> AnalysisResponse | 
     Retorna:
         feedback: dicionário com score e summary
     """
-    
-    system_prompt = "Você é um recrutador técnico sênior e especialista em análise de currículos."
-    
+
+    system_prompt = (
+        "Você é um recrutador técnico sênior e especialista em análise de currículos."
+    )
+
     if query:
         # Modo análise com vaga específica
         user_prompt = f"""
@@ -110,50 +105,55 @@ def get_llm_analysis(resume_text: str, query: str = None) -> AnalysisResponse | 
                 model="llama3-8b-8192",
                 messages=[
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
+                    {"role": "user", "content": user_prompt},
                 ],
                 temperature=0.2,
             )
 
             res = response.choices[0].message.content
-            
+
             # Normalização da resposta
             res = res.replace("*", "")
-            extra_comments = "Extra_comments" if "Extra_comments" in res else "Extra comments"
+            extra_comments = (
+                "Extra_comments" if "Extra_comments" in res else "Extra comments"
+            )
             feedback = "Feedback" if "Feedback" in res else "feedback"
             score = "Score" if "Score" in res else "score"
             resumo = "Resumo" if "Resumo" in res else "resumo"
 
             analysis_json = res.split(feedback)[1].split(extra_comments)[0].strip()
-            score = analysis_json.split(score)[1].split("\n")[0].strip()
-            summary = analysis_json.split(resumo)[1].split("\n")[0].strip()
+            score = (
+                analysis_json.split(score)[1]
+                .split("\n")[0]
+                .strip()
+                .lstrip(":")
+                .split("/")[0]
+                .strip()
+            )
+            summary = analysis_json.split(resumo)[1].split("\n")[0].strip().lstrip(":")
 
             if len(summary) < 10:
                 continue  # Resumo muito curto, tentar novamente
 
-            if "/" in score:
-                score = score.split("/")[0].strip()
-
-            # Se começar com : remove
-            if score.startswith(":"):
-                score = score[1:].strip()
-            if summary.startswith(":"):
-                summary = summary[1:].strip()
-
             # Converte score para float
             if query:
-                data = AnalysisResponse(score=float(score), summary=summary)
+                return AnalysisResponse(score=float(score), summary=summary)
             else:
-                data = AnalysisResponseNoQuery(score=score, summary=summary)
+                return AnalysisResponseNoQuery(score=score, summary=summary)
 
-            return data
         except Exception as e:
-            logger.warning(f"⚠️ Tentativa {i+1}/{MAX_RETRIES} falhou para Groq API - análise de currículo: {str(e)[:100]}...")
+            logger.warning(
+                f"⚠️ Tentativa {i+1}/{MAX_RETRIES} falhou para Groq API - análise de currículo: {str(e)[:100]}..."
+            )
             if i == MAX_RETRIES - 1:
-                logger.error(f"❌ Todas as tentativas falharam para Groq API - análise de currículo. Último erro: {e}")
-            continue
-        
-    return AnalysisError(error=f"Erro ao processar o currículo, tente novamente mais tarde.")
+                logger.error(
+                    f"❌ Todas as tentativas falharam para Groq API - análise de currículo. Último erro: {e}"
+                )
+
+                return AnalysisError(
+                    error=f"Erro ao processar o currículo, tente novamente mais tarde."
+                )
+
 
 def validate_query(query: str) -> bool:
     """
@@ -205,32 +205,32 @@ def validate_query(query: str) -> bool:
     for i in range(MAX_RETRIES):
 
         time.sleep(0.5 * (i + 1))  # Atraso exponencial para evitar sobrecarga
-        
+
         try:
             response = client.chat.completions.create(
                 model="llama3-8b-8192",
                 messages=[
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
+                    {"role": "user", "content": user_prompt},
                 ],
                 temperature=0.2,
             )
 
-            res = response.choices[0].message.content
+            res = response.choices[0].message.content.lower()
 
-            if "true" in res.lower() and "false" in res.lower():
-                continue
-
-            if "true" in res.lower():
+            if "true" in res and "false" not in res:
                 return True
-            
-            elif "false" in res.lower():
-                return False            
+            if "false" in res and "true" not in res:
+                return False
 
         except Exception as e:
-            logger.warning(f"⚠️ Tentativa {i+1}/{MAX_RETRIES} falhou para Groq API - validação de query: {str(e)[:100]}...")
+            logger.warning(
+                f"⚠️ Tentativa {i+1}/{MAX_RETRIES} falhou para Groq API - validação de query: {str(e)[:100]}..."
+            )
             if i == MAX_RETRIES - 1:
-                logger.error(f"❌ Todas as tentativas falharam para Groq API - validação de query. Último erro: {e}")
+                logger.error(
+                    f"❌ Todas as tentativas falharam para Groq API - validação de query. Último erro: {e}"
+                )
             continue
 
-    return False  
+    return False
