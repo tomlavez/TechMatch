@@ -27,34 +27,42 @@ A solução implementa todos os requisitos técnicos solicitados, oferecendo uma
 
 ```
 resume-ocr/
-├── app/                         # Código principal da aplicação
-│   ├── config/                  # Configurações da aplicação
-│   │  ├── constants.py          # Constantes e configurações gerais
-│   │  └── logging_config.py     # Configuração do sistema de logs
-│   ├── models/                  # Modelos de dados e schemas
-│   │  └── models.py             # Definições Pydantic para validação
-│   ├── routers/                 # Rotas e endpoints da API
-│   │  └── analysis.py           # Endpoint principal para análise
-│   ├── services/                # Serviços principais do sistema
-│   │  ├── analyze_service.py    # Orquestração das análises
-│   │  ├── database_service.py   # Operações com MongoDB
-│   │  ├── llm_service.py        # Integração com modelos de IA
-│   │  └── ocr_service.py        # Processamento OCR e extração
-│   └── utils/                   # Utilitários e helpers
-│      ├── utils.py              # Funções auxiliares gerais
-│      └── validation_service.py # Validação de conteúdo com IA
-└── logs/                        # Logs da aplicação (gerado em runtime)
-├── tests/                       # Arquivos para testes
-│   ├── curriculos/              # Currículos de exemplo para testes
-│   └── vagas/                   # Descrições de vagas para testes
-├── .env.example                 # Exemplo de variáveis de ambiente
-├── .gitignore                   # Arquivos ignorados pelo Git
-├── docker-compose.yml           # Orquestração de serviços
-├── Dockerfile                   # Configuração para containerização
-├── main.py                      # Ponto de entrada da aplicação
-├── README.md                    # Documentação principal do projeto
-├── requirements.txt             # Dependências Python
-├── teste back ia.pdf            # Documento de especificação do desafio
+├── .env                        # Variáveis de ambiente (local)
+├── .env.example                # Exemplo de variáveis de ambiente
+├── .gitignore
+├── Dockerfile                  # Configuração para containerização
+├── docker-compose.yml          # Orquestração de serviços
+├── main.py                     # Ponto de entrada da aplicação
+├── README.md                   # Documentação principal do projeto
+├── requirements.txt            # Dependências Python
+├── teste back ia.pdf           # Documento de especificação do desafio
+├── logs/                       # Logs da aplicação (gerado em runtime)
+├── tests/                      # Arquivos para testes
+│   ├── curriculos/             # Currículos de exemplo para testes
+│   └── vagas/                  # Descrições de vagas para testes
+└── app/                        # Código principal da aplicação
+  ├── __init__.py
+  ├── config/                 # Configurações da aplicação
+  │   ├── __init__.py
+  │   ├── constants.py        # Constantes e configurações gerais
+  │   └── logging_config.py   # Configuração do sistema de logs
+  ├── models/                 # Modelos de dados e schemas
+  │   ├── __init__.py
+  │   └── models.py           # Definições Pydantic para validação
+  ├── routers/                # Rotas e endpoints da API
+  │   ├── __init__.py
+  │   └── analysis.py         # Endpoint principal para análise
+  ├── services/               # Serviços principais do sistema
+  │   ├── __init__.py
+  │   ├── analyze_service.py  # Orquestração das análises
+  │   ├── database_service.py # Operações com MongoDB
+  │   ├── llm_service.py      # Integração com modelos de IA
+  │   ├── ocr_service.py      # Processamento OCR e extração
+  │   └── processing_service.py
+  └── utils/                  # Utilitários e helpers
+    ├── __init__.py
+    ├── utils.py            # Funções auxiliares gerais
+    └── validation_service.py # Validação de conteúdo com IA
 ```
 
 ## 🔍 Processamento OCR
@@ -64,6 +72,7 @@ O sistema implementa um pipeline de OCR com preprocessamento automático para ma
 ### 📄 Estratégia por Tipo de Arquivo
 
 #### **PDFs**
+
 1. **Extração Direta**: Primeiro tenta extrair texto nativo do PDF
 2. **Validação com IA**: Verifica se o texto extraído é de um currículo válido
 3. **Detecção Automática**: Se o texto extraído for < 200 caracteres, identifica como PDF de imagem
@@ -71,16 +80,19 @@ O sistema implementa um pipeline de OCR com preprocessamento automático para ma
 5. **Validação por Página**: Cada página é validada individualmente pela IA
 
 #### **Imagens** (PNG, JPG, JPEG)
+
 1. **Validação Visual com IA**: Análise inteligente para confirmar que é um currículo
 2. **Preprocessamento Automático**: Otimizações antes do OCR
 
 ### 🔧 Pipeline de Preprocessamento
 
 O preprocessamento é aplicado automaticamente em:
+
 - **Imagens diretas**: PNG, JPG, JPEG
 - **PDFs de imagem**: PDFs que contêm imagens escaneadas (com validação por página)
 
 #### Etapas do Preprocessamento:
+
 1. **Conversão para Escala de Cinza**: Melhora contraste e reduz ruído
 2. **Redução de Ruído**: Filtro Mediano (3x3) para preservar bordas
 3. **Binarização Adaptativa**: Threshold automático para cada região da imagem
@@ -88,19 +100,13 @@ O preprocessamento é aplicado automaticamente em:
 
 ## 🤖 Modelo de IA
 
-Este projeto utiliza dois modelos especializados da Groq para diferentes funções:
+Este projeto utiliza o modelo multimodal oficial do Google GenAI:
 
-### 📊 **Análise de Currículos**
-- **Modelo**: `llama3-8b-8192`
-- **Função**: Análise detalhada e ranqueamento de currículos
-- **Uso**: Geração de resumos e pontuação de adequação à vaga
+### 📊 **Análise & Validação de Currículos**
 
-### 🔍 **Validação de Conteúdo**
-- **Modelo**: `meta-llama/llama-4-scout-17b-16e-instruct`
-- **Função**: Validação se documentos são currículos válidos
-- **Uso**: Filtragem inteligente antes do processamento
-
-> ⚠️ **Importante**: A troca dos modelos pode causar variações significativas no desempenho e na qualidade das análises. O sistema foi otimizado especificamente para estes modelos, incluindo os prompts de sistema e a estrutura de resposta esperada.
+- **Modelo**: `gemini-3.1-flash-lite`
+- **Função**: Análise detalhada, ranqueamento e validação multimodal de documentos (visão + texto).
+- **Recursos**: **Structured Outputs via Pydantic**, garantindo respostas estruturadas e integridade total dos tipos sem parsing manual de strings.
 
 ## 🤖 Validação de Conteúdo com IA
 
@@ -109,37 +115,43 @@ O sistema implementa uma camada de validação usando IA para garantir que apena
 ### 🔍 Como Funciona
 
 #### **Para Imagens** (PNG, JPG, JPEG)
-1. **Análise Visual**: Modelo de visão analisa a estrutura visual do documento
-2. **Identificação de Padrões**: Detecta elementos típicos de currículos (seções, layout, formatação)
-3. **Validação de Conteúdo**: Verifica se contém informações relevantes a currículos
+
+1. **Análise Visual Multimodal**: O Gemini 2.5 Flash analisa diretamente os bytes da imagem.
+2. **Identificação de Padrões**: Detecta elementos típicos de currículos (seções, layout, formatação).
+3. **Validação de Conteúdo**: Retorna um schema Pydantic `LLMContentValidationOutput` com a decisão.
 
 #### **Para PDFs**
-- **Texto Direto**: Analisa o texto extraído diretamente do PDF
-- **PDF de Imagem**: Valida cada página convertida para imagem
-- **Validação Granular**: Análise página por página em PDFs multipágina
+
+- **Texto Direto**: Analisa o texto extraído diretamente do PDF.
+- **PDF de Imagem**: Valida cada página convertida para imagem.
+- **Validação Granular**: Análise página por página em PDFs multipágina.
 
 ## 📋 Pré-requisitos
 
 - Docker
 - Docker Compose
-- Groq API Key
+- Gemini API Key (Google AI Studio)
 
 ## 🛠️ Instalação e Execução
 
 ### 1. Clone o repositório
+
 ```bash
 git clone https://github.com/tomlavez/resume-ocr
 cd resume-ocr
 ```
 
 ### 2. Configure as variáveis de ambiente
+
 Crie um arquivo `.env` na raiz do projeto:
+
 ```env
-GROQ_API_KEY=your_groq_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
 MONGO_URI=mongodb://mongo:27017/
 ```
 
 ### 3. Execute o sistema
+
 ```bash
 sudo docker-compose up --build
 ```
@@ -147,23 +159,27 @@ sudo docker-compose up --build
 > **💡 Dica para Windows**: Não é necessário usar `sudo` no Windows.
 
 ### 4. Acesse a aplicação
+
 - **API**: http://127.0.0.1:8000
 - **Documentação**: http://127.0.0.1:8000/docs
 
 ## 📡 Como Usar
 
 ### Endpoint Principal
+
 ```http
 POST /analyze/
 Content-Type: multipart/form-data
 ```
 
 ### Parâmetros Obrigatórios
+
 - `request_id`: UUID v4 único
 - `user_id`: Identificador do usuário (máx. 50 chars)
 - `files`: Arquivos de currículo (PDF/PNG/JPG/JPEG)
 
 ### Parâmetro Opcional
+
 - `query`: Descrição da vaga para ranqueamento (máx. 2500 chars)
 
 ### 💡 Dicas para o Parâmetro Query
@@ -171,6 +187,7 @@ Content-Type: multipart/form-data
 O parâmetro `query` deve ser utilizado especificamente para análise de currículos e vagas. Para obter melhores resultados:
 
 #### ✅ Boas Práticas
+
 - **Seja específico sobre a posição**: Descreva claramente o cargo e requisitos
 - **Foque no contexto profissional**: Mantenha a query relacionada a currículos e competências
 - **Use a palavra "vaga"**: A inclusão da palavra "vaga" na sua query pode ajudar o modelo entender melhor o contexto
@@ -178,21 +195,25 @@ O parâmetro `query` deve ser utilizado especificamente para análise de curríc
 #### 📝 Exemplos
 
 **❌ Evite queries genéricas:**
+
 - "Qual o melhor candidato para devops?"
 - "Quem tem mais experiência?"
 - "Ranking de candidatos"
 
 **✅ Use queries específicas e contextualizadas:**
+
 - "Qual o melhor candidato para a vaga de devops com experiência em AWS?"
 - "Ranking de candidatos para a vaga de desenvolvedor Python sênior"
 - "Candidatos mais adequados para a vaga de analista de dados com conhecimento em SQL"
 
 #### ⚠️ Evite
+
 - Perguntas fora do contexto profissional
 - Queries muito genéricas sem especificar a vaga
 - Contextos que não sejam relacionados a análise de currículos
 
 ### Exemplo Básico
+
 ```bash
 curl -X POST "http://127.0.0.1:8000/analyze/" \
   -F "request_id=f47ac10b-58cc-4372-a567-0e02b2c3d479" \
@@ -201,6 +222,7 @@ curl -X POST "http://127.0.0.1:8000/analyze/" \
 ```
 
 ### Exemplo com Query (Múltiplos Arquivos)
+
 ```bash
 curl -X POST "http://127.0.0.1:8000/analyze/" \
   -F "request_id=550e8400-e29b-41d4-a716-446655440001" \
@@ -212,6 +234,7 @@ curl -X POST "http://127.0.0.1:8000/analyze/" \
 ```
 
 ### Dicas para Arquivos
+
 - **Símbolo @**: Obrigatório antes do caminho do arquivo
 - **Caminhos absolutos**: `@/caminho/completo/arquivo.pdf`
 - **Espaços no nome**: Use aspas: `@"./Meus Documentos/currículo.pdf"`
@@ -258,6 +281,7 @@ O sistema de logging está configurado no arquivo `app/config/logging_config.py`
 ### 🏷️ Níveis de Log Utilizados
 
 #### **DEBUG**
+
 - 🔄 Fallbacks normais de OCR
 - 🔝 Limitação de resultados
 - 🔄 Início de processamento de arquivos
@@ -270,6 +294,7 @@ O sistema de logging está configurado no arquivo `app/config/logging_config.py`
 - ❌ **Não inclui**: Logs DEBUG de bibliotecas externas
 
 #### **INFO**
+
 - 🚀 Lifecycle da aplicação (startup/shutdown com timing)
 - 🎯 Requisições consolidadas (entrada única por request)
 - 📊 Resultados com métricas de performance
@@ -277,6 +302,7 @@ O sistema de logging está configurado no arquivo `app/config/logging_config.py`
 - 📚 Informações importantes de bibliotecas externas
 
 #### **WARNING**
+
 - ⚠️ Validações rejeitadas
 - ⚠️ Queries inválidas
 - ⚠️ Arquivos com falha (consolidado)
@@ -286,12 +312,14 @@ O sistema de logging está configurado no arquivo `app/config/logging_config.py`
 - ⚠️ Timeouts de conexão
 
 #### **ERROR**
+
 - ❌ Falhas críticas de conexão
 - ❌ Falha total no processamento
 - ❌ APIs indisponíveis após retries
 - ❌ Erros inesperados de banco
 
 #### **CRITICAL**
+
 - 💥 Configurações obrigatórias ausentes
 - 💥 Falhas na inicialização da aplicação
 
