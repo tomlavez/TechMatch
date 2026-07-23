@@ -77,10 +77,16 @@ def validate_file_list(files: List[UploadFile]):
             )
 
 
-def get_score(candidate: dict) -> float:
-    """Extrai a pontuação para ordenação."""
+def get_score(candidate) -> float:
+    """Extrai a pontuação para ordenação (suporta dict ou objetos Pydantic)."""
     try:
-        score = candidate.get("score", 0.0)
+        if hasattr(candidate, "score"):
+            score = getattr(candidate, "score", 0.0)
+        elif isinstance(candidate, dict):
+            score = candidate.get("score", 0.0)
+        else:
+            score = 0.0
         return float(score) if score is not None else 0.0
     except (ValueError, TypeError):
         return 0.0
+

@@ -11,17 +11,17 @@ class ResumeResult(BaseModel):
     score: Union[float, str] = Field(
         ...,
         description="Pontuação 0-10 (com query) ou nível de senioridade (sem query)",
-        examples=[8.5, "sênior"],
+        examples=[8.5, "Sênior"],
     )
     summary: str = Field(
         ...,
         description="Resumo detalhado da análise do candidato",
-        example="Desenvolvedor full-stack com 8 anos de experiência em React, Node.js e AWS. Liderança técnica em projetos de grande escala.",
+        example="Desenvolvedor full-stack com 8 anos de experiência em React, Node.js e AWS.",
     )
 
 
 class AnalysisResponse(BaseModel):
-    """Resposta completa da análise de currículos."""
+    """Resposta completa da API para a análise de currículos."""
 
     request_id: str = Field(
         ...,
@@ -31,25 +31,71 @@ class AnalysisResponse(BaseModel):
     results: List[ResumeResult] = Field(
         ..., description="Lista de currículos analisados com sucesso"
     )
+    failed_results: Optional[List[str]] = Field(
+        default=[], description="Lista de nomes de arquivos que falharam no processamento"
+    )
 
 
 class ResumeProcessingResult(BaseModel):
+    """Resultado do processamento interno de cada arquivo."""
     filename: str
-    score: Optional[float] = None
+    score: Optional[Union[float, str]] = None
     summary: Optional[str] = None
     error: Optional[str] = None
 
 
-class AnalysisResponse(BaseModel):
-    score: float = Field(..., ge=0.0, le=10.0, description="Pontuação de 0.0 a 10.0")
+# Schemas Pydantic para Saídas Estruturadas (Structured Outputs) da LLM Gemini
+
+class LLMAnalysisQueryOutput(BaseModel):
+    """Schema estruturado para a resposta do Gemini em análise direcionada (com vaga)."""
+    score: float = Field(
+        ...,
+        ge=0.0,
+        le=10.0,
+        description="Pontuação de 0.0 a 10.0 indicando a adequação à vaga",
+    )
     summary: str = Field(
-        ..., min_length=10, max_length=2000, description="Resumo da análise"
+        ...,
+        min_length=10,
+        description="Resumo detalhado explicando a adequação do candidato, pontos fortes e lacunas em relação aos requisitos da vaga",
     )
 
 
-class AnalysisResponseNoQuery(BaseModel):
-    score: str = Field(..., description="Senioridade do candidato")
-    summary: str = Field(..., description="Resumo da análise")
+class LLMAnalysisNoQueryOutput(BaseModel):
+    """Schema estruturado para a resposta do Gemini em análise geral (sem vaga)."""
+    score: str = Field(
+        ...,
+        description="Senioridade estimada do candidato ('Júnior', 'Pleno' ou 'Sênior')",
+    )
+    summary: str = Field(
+        ...,
+        min_length=10,
+        description="Resumo geral do perfil profissional, competências técnicas e experiências do candidato",
+    )
+
+
+class LLMQueryValidationOutput(BaseModel):
+    """Schema estruturado para a resposta de validação de query do Gemini."""
+    is_valid: bool = Field(
+        ...,
+        description="True se a query for válida para contexto de recrutamento/seleção, False caso contrário",
+    )
+    reason: Optional[str] = Field(
+        default=None,
+        description="Justificativa sucinta para a validação da query",
+    )
+
+
+class LLMContentValidationOutput(BaseModel):
+    """Schema estruturado para a resposta de validação de documento (se é currículo)."""
+    is_resume: bool = Field(
+        ...,
+        description="True se o documento/imagem for de fato um currículo/CV, False caso contrário",
+    )
+    reason: Optional[str] = Field(
+        default=None,
+        description="Justificativa da classificação do documento",
+    )
 
 
 class AnalysisError(BaseModel):
@@ -57,7 +103,7 @@ class AnalysisError(BaseModel):
 
 
 class OcrError(BaseModel):
-    error: str = Field(..., description="Mensagem de erro")
+    error: str = Field(..., description="Mensagem de erro no OCR")
 
 
 class OcrResponse(BaseModel):
@@ -66,3 +112,4 @@ class OcrResponse(BaseModel):
 
 class ValidationError(BaseModel):
     error: str = Field(..., description="Mensagem de erro na validação")
+

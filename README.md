@@ -100,21 +100,13 @@ O preprocessamento é aplicado automaticamente em:
 
 ## 🤖 Modelo de IA
 
-Este projeto utiliza dois modelos especializados da Groq para diferentes funções:
+Este projeto utiliza o modelo multimodal oficial do Google GenAI:
 
-### 📊 **Análise de Currículos**
+### 📊 **Análise & Validação de Currículos**
 
-- **Modelo**: `llama3-8b-8192`
-- **Função**: Análise detalhada e ranqueamento de currículos
-- **Uso**: Geração de resumos e pontuação de adequação à vaga
-
-### 🔍 **Validação de Conteúdo**
-
-- **Modelo**: `meta-llama/llama-4-scout-17b-16e-instruct`
-- **Função**: Validação se documentos são currículos válidos
-- **Uso**: Filtragem inteligente antes do processamento
-
-> ⚠️ **Importante**: A troca dos modelos pode causar variações significativas no desempenho e na qualidade das análises. O sistema foi otimizado especificamente para estes modelos, incluindo os prompts de sistema e a estrutura de resposta esperada.
+- **Modelo**: `gemini-3.1-flash-lite`
+- **Função**: Análise detalhada, ranqueamento e validação multimodal de documentos (visão + texto).
+- **Recursos**: **Structured Outputs via Pydantic**, garantindo respostas estruturadas e integridade total dos tipos sem parsing manual de strings.
 
 ## 🤖 Validação de Conteúdo com IA
 
@@ -124,21 +116,21 @@ O sistema implementa uma camada de validação usando IA para garantir que apena
 
 #### **Para Imagens** (PNG, JPG, JPEG)
 
-1. **Análise Visual**: Modelo de visão analisa a estrutura visual do documento
-2. **Identificação de Padrões**: Detecta elementos típicos de currículos (seções, layout, formatação)
-3. **Validação de Conteúdo**: Verifica se contém informações relevantes a currículos
+1. **Análise Visual Multimodal**: O Gemini 2.5 Flash analisa diretamente os bytes da imagem.
+2. **Identificação de Padrões**: Detecta elementos típicos de currículos (seções, layout, formatação).
+3. **Validação de Conteúdo**: Retorna um schema Pydantic `LLMContentValidationOutput` com a decisão.
 
 #### **Para PDFs**
 
-- **Texto Direto**: Analisa o texto extraído diretamente do PDF
-- **PDF de Imagem**: Valida cada página convertida para imagem
-- **Validação Granular**: Análise página por página em PDFs multipágina
+- **Texto Direto**: Analisa o texto extraído diretamente do PDF.
+- **PDF de Imagem**: Valida cada página convertida para imagem.
+- **Validação Granular**: Análise página por página em PDFs multipágina.
 
 ## 📋 Pré-requisitos
 
 - Docker
 - Docker Compose
-- Groq API Key
+- Gemini API Key (Google AI Studio)
 
 ## 🛠️ Instalação e Execução
 
@@ -154,7 +146,7 @@ cd resume-ocr
 Crie um arquivo `.env` na raiz do projeto:
 
 ```env
-GROQ_API_KEY=your_groq_api_key_here
+GEMINI_API_KEY=your_gemini_api_key_here
 MONGO_URI=mongodb://mongo:27017/
 ```
 

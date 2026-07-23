@@ -10,7 +10,7 @@ services:
     environment:
       # If MONGO_URI is not provided in a local .env, default to the compose service hostname
       - MONGO_URI=${MONGO_URI}
-      - GROQ_API_KEY=${GROQ_API_KEY}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
     depends_on:
       - mongo
 

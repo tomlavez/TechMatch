@@ -13,4 +13,7 @@ MAX_RETRIES = 3 # Máximo de 3 retentativas no OCR
 MAX_CONCURRENT_PROCESSES = 3 # Máximo de 5 processos concorrentes
 
 # Extensões permitidas
-ALLOWED_EXTENSIONS = {'.pdf', '.png', '.jpg', '.jpeg'} 
+ALLOWED_EXTENSIONS = {'.pdf', '.png', '.jpg', '.jpeg'}
+
+# Configuração do Modelo LLM
+GEMINI_MODEL_NAME = "gemini-3.1-flash-lite"
